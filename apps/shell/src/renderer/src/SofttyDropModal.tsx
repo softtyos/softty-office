@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { generateQrDataUrl } from './qrcodegen'
+
+const MOBILE_APP_URL = 'https://office.softty.net'
 
 export interface SofttyDropModalProps {
   isOpen: boolean
   onClose: () => void
   port?: number
+  inline?: boolean
 }
 
 interface DropSession {
@@ -25,7 +28,12 @@ interface PeerInfo {
   ip: string
 }
 
-export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropModalProps): React.ReactElement | null {
+export function SofttyDropModal({
+  isOpen,
+  onClose,
+  port = 54321,
+  inline = false,
+}: SofttyDropModalProps): React.ReactElement | null {
   const [tab, setTab] = useState<'receive' | 'send'>('send')
   const [session, setSession] = useState<DropSession | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
@@ -39,6 +47,7 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
 
   // Send state
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const [manualPin, setManualPin] = useState<string>('')
   const [sending, setSending] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -46,10 +55,13 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
   const [sendError, setSendError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const appDownloadQrUrl = useMemo(() => generateQrDataUrl(MOBILE_APP_URL), [])
+
   // Fetch session & active peers
   const fetchSession = async () => {
     try {
       setLoading(true)
+      setStatusMessage('')
       const res = await fetch(`http://127.0.0.1:${port}/api/softty-drop/session`)
       if (res.ok) {
         const data = await res.json()
@@ -64,8 +76,7 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
             port: data.session.port,
             sid: data.session.sessionId,
           })
-          const url = generateQrDataUrl(qrPayload)
-          setQrDataUrl(url)
+          setQrDataUrl(generateQrDataUrl(qrPayload))
         }
       }
     } catch {
@@ -94,6 +105,7 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
   const handleRefreshPin = async () => {
     try {
       setLoading(true)
+      setStatusMessage('')
       const res = await fetch(`http://127.0.0.1:${port}/api/softty-drop/session/refresh`, {
         method: 'POST',
       })
@@ -110,10 +122,11 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
             port: data.session.port,
             sid: data.session.sessionId,
           })
-          const url = generateQrDataUrl(qrPayload)
-          setQrDataUrl(url)
+          setQrDataUrl(generateQrDataUrl(qrPayload))
         }
       }
+    } catch {
+      setStatusMessage('Không thể làm mới phiên nhận. Vui lòng thử lại.')
     } finally {
       setLoading(false)
     }
@@ -147,7 +160,7 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
       setSendError(null)
       setSendSuccess(null)
 
-      let targetUrl = `http://127.0.0.1:${port}/api/softty-drop/relay/push`
+      const targetUrl = `http://127.0.0.1:${port}/api/softty-drop/relay/push`
       const headers: Record<string, string> = {
         'Content-Type': selectedFile.type || 'application/octet-stream',
         'X-Filename': encodeURIComponent(selectedFile.name),
@@ -168,7 +181,7 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
       if (sendRes.ok) {
         const selectedPeer = peers.find((p) => p.pin === cleanPin)
         const peerName = selectedPeer ? selectedPeer.deviceName : `Thiết bị #${cleanPin}`
-        setSendSuccess(`🎉 Đã bắn thành công tệp "${selectedFile.name}" sang ${peerName}!`)
+        setSendSuccess(`Đã gửi thành công tệp "${selectedFile.name}" sang ${peerName}!`)
         setSelectedFile(null)
       } else {
         const errJson = await sendRes.json().catch(() => ({}))
@@ -182,326 +195,453 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
     }
   }
 
+  const openExternal = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
   if (!isOpen) return null
 
-  return (
-    <div className="softty-drop-modal-backdrop" onClick={onClose}>
-      <div className="softty-drop-modal" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div className="drop-modal-header">
-          <div className="drop-header-title">
-            <span className="drop-header-icon">📡</span>
-            <div>
-              <h3>Softty Drop 2.0 (1-Chạm Không Cần Gõ PIN)</h3>
-              <p>Chuyển tệp tức thì giữa Máy tính & Điện thoại trong mạng Wi-Fi</p>
-            </div>
+  const content = (
+    <div className={inline ? 'drop-page-inner' : 'softty-drop-modal'} onClick={(e) => e.stopPropagation()}>
+      {/* Header */}
+      <div className="drop-header">
+        <div className="drop-header-title">
+          <div className="drop-header-badge">📡</div>
+          <div>
+            <h2>Softty Drop</h2>
+            <p>Chuyển tệp tức thì giữa Máy tính & Điện thoại qua cùng mạng Wi-Fi</p>
           </div>
+        </div>
+        {!inline && (
           <button className="drop-close-btn" onClick={onClose} aria-label="Đóng">
             ✕
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Tab switcher */}
-        <div className="drop-tabs">
-          <button
-            className={`drop-tab ${tab === 'send' ? 'active' : ''}`}
-            onClick={() => setTab('send')}
-          >
-            📤 Gửi tệp sang Điện thoại (1-Chạm)
-          </button>
-          <button
-            className={`drop-tab ${tab === 'receive' ? 'active' : ''}`}
-            onClick={() => setTab('receive')}
-          >
-            📥 Nhận tệp trên Máy tính
-          </button>
-        </div>
+      {/* Main 2-column grid */}
+      <div className="drop-grid">
+        {/* Left: Send / Receive workspace */}
+        <section className="drop-panel">
+          <div className="drop-tabs">
+            <button
+              type="button"
+              className={`drop-tab ${tab === 'send' ? 'active' : ''}`}
+              onClick={() => setTab('send')}
+            >
+              Gửi tệp sang Điện thoại
+            </button>
+            <button
+              type="button"
+              className={`drop-tab ${tab === 'receive' ? 'active' : ''}`}
+              onClick={() => setTab('receive')}
+            >
+              Nhận tệp trên Máy tính
+            </button>
+          </div>
 
-        {/* Tab Body: Send */}
-        {tab === 'send' && (
-          <div className="drop-body-send">
-            {/* Target Device Selector: 1-Touch AirDrop Style */}
-            <div className="drop-target-section">
-              <span className="drop-input-label">THIẾT BỊ NHẬN (TỰ ĐỘNG PHÁT HIỆN):</span>
-              <div className="drop-peer-list">
-                {peers.length > 0 ? (
-                  peers.map((p) => {
-                    const isSelected = selectedPeerPin === p.pin
-                    return (
-                      <div
-                        key={p.pin}
-                        className={`drop-peer-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => {
-                          setSelectedPeerPin(p.pin)
-                          setShowManualPin(false)
-                        }}
-                      >
-                        <div className="drop-peer-avatar">📱</div>
-                        <div className="drop-peer-info">
-                          <span className="drop-peer-name">{p.deviceName}</span>
-                          <span className="drop-peer-status">🟢 Đang online • Sẵn sàng 1-chạm</span>
-                        </div>
-                        {isSelected && <span className="drop-peer-check">✓ Đã chọn</span>}
-                      </div>
-                    )
-                  })
-                ) : (
-                  <div className="drop-peer-empty">
-                    <span>📡 Đang quét thiết bị trong phòng... (Mở app Softty Office trên điện thoại)</span>
+          {tab === 'send' && (
+            <div className="drop-body">
+              <div className="drop-section">
+                <div className="drop-section-label">Thiết bị nhận (tự động phát hiện)</div>
+                <div className="drop-peer-list">
+                  {peers.length > 0 ? (
+                    peers.map((p) => {
+                      const isSelected = selectedPeerPin === p.pin
+                      return (
+                        <button
+                          type="button"
+                          key={p.pin}
+                          className={`drop-peer-card ${isSelected ? 'selected' : ''}`}
+                          onClick={() => {
+                            setSelectedPeerPin(p.pin)
+                            setShowManualPin(false)
+                          }}
+                        >
+                          <div className="drop-peer-avatar">📱</div>
+                          <div className="drop-peer-info">
+                            <span className="drop-peer-name">{p.deviceName}</span>
+                            <span className="drop-peer-status">Đang online • Sẵn sàng 1-chạm</span>
+                          </div>
+                          {isSelected && <span className="drop-peer-check">✓ Đã chọn</span>}
+                        </button>
+                      )
+                    })
+                  ) : (
+                    <div className="drop-peer-empty">
+                      <span className="drop-pulse-dot" />
+                      <span>Đang quét thiết bị cùng mạng Wi-Fi… Mở app Softty Office trên điện thoại.</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="drop-manual-toggle">
+                  <button
+                    type="button"
+                    className="drop-link-btn"
+                    onClick={() => setShowManualPin(!showManualPin)}
+                  >
+                    {showManualPin
+                      ? 'Ẩn nhập mã PIN thủ công'
+                      : 'Hoặc nhập mã PIN 6 số thủ công (nếu không cùng Wi-Fi)'}
+                  </button>
+                </div>
+
+                {showManualPin && (
+                  <div className="drop-pin-input-row">
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={manualPin}
+                      onChange={(e) => {
+                        setManualPin(e.target.value.replace(/\D/g, ''))
+                        setSelectedPeerPin('')
+                      }}
+                      placeholder="Nhập 6 số PIN (VD: 360507)"
+                      className="drop-pin-input"
+                    />
                   </div>
                 )}
               </div>
 
-              {/* Toggle manual PIN input if needed */}
-              <div className="drop-manual-toggle">
-                <button
-                  type="button"
-                  className="drop-link-btn"
-                  onClick={() => setShowManualPin(!showManualPin)}
-                >
-                  {showManualPin ? 'Ẩn nhập mã kết nối thủ công' : 'Hoặc nhập mã kết nối thủ công (nếu không cùng Wi-Fi)'}
-                </button>
-              </div>
-
-              {showManualPin && (
-                <div className="drop-pin-input-row" style={{ marginTop: 8 }}>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={manualPin}
-                    onChange={(e) => {
-                      setManualPin(e.target.value.replace(/\D/g, ''))
-                      setSelectedPeerPin('')
-                    }}
-                    placeholder="VD: 360507"
-                    className="drop-pin-input"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* File dropzone */}
-            <div
-              className={`drop-file-dropzone ${selectedFile ? 'has-file' : ''}`}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <input
-                type="file"
-                ref={fileInputRef}
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  if (e.target.files && e.target.files[0]) {
-                    setSelectedFile(e.target.files[0])
+              <div
+                className={`drop-file-dropzone ${selectedFile ? 'has-file' : ''} ${isDragging ? 'dragging' : ''}`}
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDragging(true)
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setIsDragging(false)
+                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    setSelectedFile(e.dataTransfer.files[0])
                     setSendError(null)
                   }
                 }}
-              />
-              <span className="drop-dropzone-icon">{selectedFile ? '📄' : '📁'}</span>
-              {selectedFile ? (
-                <div className="drop-file-info">
-                  <span className="drop-file-name">{selectedFile.name}</span>
-                  <span className="drop-file-size">
-                    {(selectedFile.size / 1024).toFixed(1)} KB • Bấm để chọn tệp khác
-                  </span>
-                </div>
-              ) : (
-                <div className="drop-file-placeholder">
-                  <span>Kéo thả tệp vào đây hoặc bấm để chọn</span>
-                  <span className="drop-file-types">PDF, Word, Excel, PowerPoint, Ảnh, Text...</span>
+              >
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      setSelectedFile(e.target.files[0])
+                      setSendError(null)
+                    }
+                  }}
+                />
+                <span className="drop-dropzone-icon">{selectedFile ? '📄' : '📁'}</span>
+                {selectedFile ? (
+                  <div className="drop-file-info">
+                    <span className="drop-file-name">{selectedFile.name}</span>
+                    <span className="drop-file-size">
+                      {(selectedFile.size / 1024).toFixed(1)} KB • Bấm để chọn tệp khác
+                    </span>
+                  </div>
+                ) : (
+                  <div className="drop-file-placeholder">
+                    <span className="drop-file-cta">Kéo thả tệp vào đây hoặc bấm để chọn</span>
+                    <span className="drop-file-types">PDF, Word, Excel, PowerPoint, Ảnh, Text…</span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="drop-send-submit-btn"
+                onClick={handleSend}
+                disabled={sending || !selectedFile || (!selectedPeerPin && manualPin.length !== 6)}
+              >
+                {sending ? 'Đang gửi tệp…' : 'Gửi tệp sang Điện thoại ngay'}
+              </button>
+
+              {progress > 0 && (
+                <div className="drop-progress-container">
+                  <div className="drop-progress-bar" style={{ width: `${progress * 100}%` }} />
                 </div>
               )}
-            </div>
 
-            {/* Submit Action Button */}
+              {sendSuccess && <div className="drop-alert-success">{sendSuccess}</div>}
+              {sendError && <div className="drop-alert-error">{sendError}</div>}
+            </div>
+          )}
+
+          {tab === 'receive' && (
+            <div className="drop-body">
+              <div className="drop-receive-card">
+                <div className="drop-receive-qr-col">
+                  {loading ? (
+                    <div className="drop-loading-box">
+                      <div className="drop-spinner" />
+                      <span>Đang khởi tạo mã kết nối…</span>
+                    </div>
+                  ) : qrDataUrl ? (
+                    <div className="drop-qr-box">
+                      <img src={qrDataUrl} alt="Mã QR kết nối Softty Drop" className="drop-qr-img" />
+                    </div>
+                  ) : (
+                    <div className="drop-error-box">
+                      {statusMessage || 'Không thể tạo mã QR.'}
+                    </div>
+                  )}
+                </div>
+
+                <div className="drop-receive-info-col">
+                  <span className="drop-section-label">Trạng thái máy tính</span>
+                  <div className="drop-status-pill">
+                    <span className="drop-online-dot" />
+                    <span>Sẵn sàng nhận tệp trực tiếp</span>
+                  </div>
+
+                  {session?.pin && (
+                    <div className="drop-pin-display">
+                      <span className="drop-pin-caption">Mã PIN kết nối:</span>
+                      <span className="drop-pin-code">{session.pin}</span>
+                    </div>
+                  )}
+
+                  <p className="drop-receive-hint">
+                    Quét mã QR bằng app <strong>Softty Office</strong> trên điện thoại hoặc chọn máy tính này trong mục <strong>Drop</strong> để gửi tệp sang ngay.
+                  </p>
+
+                  <button
+                    type="button"
+                    className="drop-refresh-btn"
+                    onClick={handleRefreshPin}
+                    disabled={loading}
+                  >
+                    ↻ Làm mới phiên nhận
+                  </button>
+                </div>
+              </div>
+
+              <div className="drop-tips-box">
+                <div className="drop-tip-item">
+                  <span className="tip-badge">1</span>
+                  <span>Mở ứng dụng <strong>Softty Office</strong> trên điện thoại</span>
+                </div>
+                <div className="drop-tip-item">
+                  <span className="tip-badge">2</span>
+                  <span>Vào tab <strong>Drop</strong> → Chọn tệp và bấm gửi sang Máy tính</span>
+                </div>
+                <div className="drop-tip-item">
+                  <span className="tip-badge">3</span>
+                  <span>Tệp tự động lưu vào <strong>Downloads/Softty Office</strong> và mở ngay</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Mobile App Download Card */}
+        <aside className="drop-download-card">
+          <div className="drop-download-header">
+            <span className="drop-download-badge">MOBILE APP</span>
+            <h3>Tải Softty Office trên Điện thoại</h3>
+            <p>Cần cài đặt ứng dụng Softty Office trên iOS hoặc Android để gửi & nhận tệp nhanh qua Softty Drop.</p>
+          </div>
+
+          <div className="drop-download-qr-wrap">
+            <div className="drop-qr-box">
+              <img src={appDownloadQrUrl} alt="Quét mã QR tải Softty Office Mobile" className="drop-download-qr" />
+            </div>
+            <span className="drop-download-qr-caption">Quét mã QR bằng camera điện thoại để tải app</span>
+          </div>
+
+          <div className="drop-download-actions">
             <button
-              className="drop-send-submit-btn"
-              onClick={handleSend}
-              disabled={sending || !selectedFile || (!selectedPeerPin && manualPin.length !== 6)}
+              type="button"
+              className="drop-store-btn"
+              onClick={() => openExternal(MOBILE_APP_URL)}
             >
-              {sending ? 'Đang bắn tệp...' : '🚀 Bắn tệp sang Điện thoại ngay (1-Chạm)'}
+              <span> Tải cho iOS (App Store)</span>
+              <span className="drop-store-arrow">↗</span>
             </button>
-
-            {/* Progress bar */}
-            {progress > 0 && (
-              <div className="drop-progress-container">
-                <div className="drop-progress-bar" style={{ width: `${progress * 100}%` }} />
-              </div>
-            )}
-
-            {/* Alerts */}
-            {sendSuccess && <div className="drop-alert-success">{sendSuccess}</div>}
-            {sendError && <div className="drop-alert-error">{sendError}</div>}
+            <button
+              type="button"
+              className="drop-store-btn"
+              onClick={() => openExternal(MOBILE_APP_URL)}
+            >
+              <span>▶ Tải cho Android (Google Play)</span>
+              <span className="drop-store-arrow">↗</span>
+            </button>
           </div>
-        )}
 
-        {/* Tab Body: Receive */}
-        {tab === 'receive' && (
-          <div className="drop-body-receive">
-            <div className="drop-qr-card">
-              {loading ? (
-                <div className="drop-loading-box">
-                  <div className="drop-spinner" />
-                  <span>Đang khởi tạo mã kết nối...</span>
-                </div>
-              ) : qrDataUrl ? (
-                <div className="drop-qr-wrapper">
-                  <img src={qrDataUrl} alt="Mã QR kết nối Softty Drop" className="drop-qr-img" />
-                  <span className="drop-qr-sub">Lia camera điện thoại vào đây để bắn file sang</span>
-                </div>
-              ) : (
-                <div className="drop-error-box">{statusMessage || 'Không thể tạo mã QR.'}</div>
-              )}
-
-              <div className="drop-pin-box">
-                <span className="drop-pin-label">TỰ ĐỘNG NHẬN DIỆN MÁY TÍNH</span>
-                <div className="drop-pin-digits">
-                  <span style={{ fontSize: 13, color: '#10b981', fontWeight: 700 }}>
-                    🟢 Máy tính sẵn sàng nhận file trực tiếp
-                  </span>
-                </div>
-                <button className="drop-refresh-btn" onClick={handleRefreshPin} disabled={loading}>
-                  🔄 Làm mới phiên nhận
-                </button>
-              </div>
-            </div>
-
-            <div className="drop-tips-box">
-              <div className="drop-tip-item">
-                <span className="tip-badge">1</span>
-                <span>Mở app <strong>Softty Office</strong> trên điện thoại</span>
-              </div>
-              <div className="drop-tip-item">
-                <span className="tip-badge">2</span>
-                <span>Vào tab <strong>Drop</strong> ➔ Bấm <strong>"Chọn tệp & Bắn sang Máy tính"</strong></span>
-              </div>
-              <div className="drop-tip-item">
-                <span className="tip-badge">3</span>
-                <span>Tệp sẽ tự động lưu vào <strong>Downloads/Softty Office</strong> và mở ngay!</span>
-              </div>
-            </div>
+          <div className="drop-download-link-row">
+            <span>Hoặc truy cập trực tiếp:</span>
+            <button
+              type="button"
+              className="drop-link-btn"
+              onClick={() => openExternal(MOBILE_APP_URL)}
+            >
+              office.softty.net
+            </button>
           </div>
-        )}
+        </aside>
       </div>
+    </div>
+  )
+
+  return (
+    <>
+      {inline ? (
+        <main className="main drop-page">{content}</main>
+      ) : (
+        <div className="softty-drop-modal-backdrop" onClick={onClose}>
+          {content}
+        </div>
+      )}
 
       <style>{`
+        .drop-page {
+          flex: 1;
+          min-width: 0;
+          overflow-y: auto;
+          padding: 28px 36px 40px;
+          background: var(--chrome-bg, transparent);
+          color: inherit;
+        }
+        .drop-page-inner {
+          max-width: 1040px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
         .softty-drop-modal-backdrop {
           position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: rgba(15, 23, 42, 0.7);
+          inset: 0;
+          background: rgba(0, 0, 0, 0.65);
           backdrop-filter: blur(4px);
           display: flex;
           align-items: center;
           justify-content: center;
           z-index: 99999;
-          animation: dropFadeIn 0.2s ease-out;
+          padding: 24px;
         }
         .softty-drop-modal {
-          background: var(--home-bg, #ffffff);
-          color: var(--home-text, #0f172a);
-          width: 580px;
-          max-width: 94vw;
+          background: var(--surface, #1e1e1e);
+          color: inherit;
+          width: 960px;
+          max-width: 96vw;
           max-height: 90vh;
+          overflow-y: auto;
           border-radius: 16px;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-          border: 1px solid var(--home-border, #e2e8f0);
-          overflow: hidden;
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+          padding: 24px;
           display: flex;
           flex-direction: column;
+          gap: 20px;
         }
-        .drop-modal-header {
+        .drop-header {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 18px 24px;
-          border-bottom: 1px solid var(--home-border, #e2e8f0);
-          background: var(--home-surface, #f8fafc);
-          flex-shrink: 0;
+          gap: 16px;
         }
         .drop-header-title {
           display: flex;
           align-items: center;
-          gap: 12px;
-          min-width: 0;
-          flex: 1;
+          gap: 14px;
         }
-        .drop-header-icon {
-          font-size: 28px;
+        .drop-header-badge {
           width: 44px;
           height: 44px;
-          border-radius: 10px;
-          background: rgba(37, 99, 235, 0.1);
+          border-radius: 12px;
+          background: var(--accent-soft, rgba(15, 127, 255, 0.14));
           display: flex;
           align-items: center;
           justify-content: center;
+          font-size: 20px;
           flex-shrink: 0;
         }
-        .drop-header-title h3 {
+        .drop-header h2 {
           margin: 0;
-          font-size: 16px;
-          font-weight: 700;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          font-size: 20px;
+          font-weight: 600;
+          line-height: 1.3;
         }
-        .drop-header-title p {
-          margin: 2px 0 0 0;
-          font-size: 12px;
-          color: #64748b;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
+        .drop-header p {
+          margin: 3px 0 0;
+          font-size: 13px;
+          opacity: 0.72;
         }
         .drop-close-btn {
           background: transparent;
-          border: none;
-          font-size: 16px;
-          color: #94a3b8;
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+          color: inherit;
+          width: 32px;
+          height: 32px;
+          border-radius: 8px;
           cursor: pointer;
-          padding: 6px;
-          border-radius: 6px;
-          flex-shrink: 0;
+          font-size: 14px;
         }
-        .drop-close-btn:hover {
-          background: rgba(0, 0, 0, 0.05);
-          color: #0f172a;
+        .drop-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.55fr) minmax(280px, 340px);
+          gap: 20px;
+          align-items: start;
+        }
+        @media (max-width: 860px) {
+          .drop-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        .drop-panel,
+        .drop-download-card {
+          background: var(--surface, rgba(255, 255, 255, 0.04));
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+          border-radius: 14px;
+          overflow: hidden;
         }
         .drop-tabs {
           display: flex;
-          border-bottom: 1px solid var(--home-border, #e2e8f0);
-          background: var(--home-surface, #f8fafc);
-          flex-shrink: 0;
+          border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+          padding: 6px;
+          gap: 6px;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
         }
         .drop-tab {
           flex: 1;
-          padding: 12px 16px;
+          padding: 10px 14px;
           border: none;
+          border-radius: 9px;
           background: transparent;
+          color: inherit;
+          opacity: 0.72;
           font-size: 13.5px;
-          font-weight: 600;
-          color: #64748b;
+          font-weight: 500;
           cursor: pointer;
-          border-bottom: 2px solid transparent;
           transition: all 0.15s ease;
         }
-        .drop-tab.active {
-          color: #2563eb;
-          border-bottom-color: #2563eb;
-          background: var(--home-bg, #ffffff);
+        .drop-tab:hover {
+          opacity: 1;
         }
-        .drop-body-receive, .drop-body-send {
-          padding: 24px;
+        .drop-tab.active {
+          background: var(--accent, #0f7fff);
+          color: #ffffff;
+          opacity: 1;
+          font-weight: 600;
+        }
+        .drop-body {
+          padding: 20px;
           display: flex;
           flex-direction: column;
           gap: 16px;
-          overflow-y: auto;
         }
-        .drop-target-section {
+        .drop-section {
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: 10px;
+        }
+        .drop-section-label {
+          font-size: 11.5px;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+          opacity: 0.65;
         }
         .drop-peer-list {
           display: flex;
@@ -509,288 +649,411 @@ export function SofttyDropModal({ isOpen, onClose, port = 54321 }: SofttyDropMod
           gap: 8px;
         }
         .drop-peer-card {
+          width: 100%;
           display: flex;
           align-items: center;
-          padding: 12px 16px;
-          border-radius: 12px;
-          border: 1.5px solid #e2e8f0;
-          background: #ffffff;
           gap: 12px;
+          padding: 12px 14px;
+          border-radius: 10px;
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
+          color: inherit;
           cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .drop-peer-card:hover {
-          border-color: #2563eb;
-          background: rgba(37, 99, 235, 0.02);
+          text-align: left;
+          transition: border-color 0.15s, background 0.15s;
         }
         .drop-peer-card.selected {
-          border-color: #2563eb;
-          background: rgba(37, 99, 235, 0.06);
-          box-shadow: 0 0 0 1px #2563eb;
+          border-color: var(--accent, #0f7fff);
+          background: var(--accent-soft, rgba(15, 127, 255, 0.12));
         }
         .drop-peer-avatar {
-          font-size: 24px;
-          width: 40px;
-          height: 40px;
-          border-radius: 10px;
-          background: #f1f5f9;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          font-size: 20px;
         }
         .drop-peer-info {
           flex: 1;
           display: flex;
           flex-direction: column;
-          min-width: 0;
+          gap: 2px;
         }
         .drop-peer-name {
           font-size: 14px;
-          font-weight: 700;
-          color: #0f172a;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          font-weight: 600;
         }
         .drop-peer-status {
-          font-size: 11px;
+          font-size: 12px;
           color: #10b981;
-          margin-top: 2px;
         }
         .drop-peer-check {
-          color: #2563eb;
-          font-weight: 700;
-          font-size: 13px;
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--accent, #0f7fff);
         }
         .drop-peer-empty {
-          padding: 14px;
-          background: #f8fafc;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
           border-radius: 10px;
-          border: 1px dashed #cbd5e1;
-          font-size: 12px;
-          color: #64748b;
-          text-align: center;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.08));
+          border: 1px dashed var(--border-strong, rgba(128, 128, 128, 0.3));
+          font-size: 13px;
+          opacity: 0.85;
+        }
+        .drop-pulse-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: var(--accent, #0f7fff);
+          flex-shrink: 0;
+          animation: dropPulse 1.5s infinite;
+        }
+        @keyframes dropPulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.35; transform: scale(0.85); }
         }
         .drop-manual-toggle {
-          margin-top: 2px;
+          display: flex;
         }
         .drop-link-btn {
-          background: transparent;
+          background: none;
           border: none;
-          color: #2563eb;
-          font-size: 12px;
-          cursor: pointer;
           padding: 0;
+          color: var(--accent, #3f99ff);
+          font-size: 12.5px;
+          cursor: pointer;
           text-decoration: underline;
         }
-        .drop-qr-card {
+        .drop-pin-input-row {
           display: flex;
-          gap: 24px;
-          align-items: center;
-          padding: 20px;
-          background: var(--home-surface, #f8fafc);
-          border-radius: 12px;
-          border: 1px solid var(--home-border, #e2e8f0);
         }
-        .drop-qr-wrapper {
+        .drop-pin-input {
+          width: 100%;
+          padding: 10px 14px;
+          border-radius: 9px;
+          border: 1px solid var(--border-strong, rgba(128, 128, 128, 0.3));
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.08));
+          color: inherit;
+          font-size: 14px;
+          letter-spacing: 0.12em;
+        }
+        .drop-file-dropzone {
+          border: 1.5px dashed var(--border-strong, rgba(128, 128, 128, 0.35));
+          border-radius: 12px;
+          padding: 32px 20px;
+          text-align: center;
+          cursor: pointer;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 8px;
+          gap: 10px;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.05));
+          transition: border-color 0.15s, background 0.15s;
+        }
+        .drop-file-dropzone:hover,
+        .drop-file-dropzone.dragging,
+        .drop-file-dropzone.has-file {
+          border-color: var(--accent, #0f7fff);
+          background: var(--accent-soft, rgba(15, 127, 255, 0.08));
+        }
+        .drop-dropzone-icon {
+          font-size: 32px;
+        }
+        .drop-file-placeholder,
+        .drop-file-info {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .drop-file-cta,
+        .drop-file-name {
+          font-size: 14px;
+          font-weight: 600;
+        }
+        .drop-file-types,
+        .drop-file-size {
+          font-size: 12px;
+          opacity: 0.65;
+        }
+        .drop-send-submit-btn {
+          width: 100%;
+          padding: 12px 18px;
+          border-radius: 10px;
+          border: none;
+          background: var(--accent, #0f7fff);
+          color: #ffffff;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: opacity 0.15s, background 0.15s;
+        }
+        .drop-send-submit-btn:hover:not(:disabled) {
+          background: var(--accent-hover, #0e72e5);
+        }
+        .drop-send-submit-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+        .drop-progress-container {
+          height: 6px;
+          border-radius: 999px;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.2));
+          overflow: hidden;
+        }
+        .drop-progress-bar {
+          height: 100%;
+          background: var(--accent, #0f7fff);
+          transition: width 0.2s ease;
+        }
+        .drop-alert-success {
+          padding: 10px 14px;
+          border-radius: 9px;
+          background: rgba(16, 185, 129, 0.14);
+          border: 1px solid rgba(16, 185, 129, 0.35);
+          color: #10b981;
+          font-size: 13px;
+        }
+        .drop-alert-error {
+          padding: 10px 14px;
+          border-radius: 9px;
+          background: rgba(239, 68, 68, 0.14);
+          border: 1px solid rgba(239, 68, 68, 0.35);
+          color: #ef4444;
+          font-size: 13px;
+        }
+        .drop-receive-card {
+          display: flex;
+          gap: 20px;
+          align-items: center;
+          padding: 18px;
+          border-radius: 12px;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+        }
+        @media (max-width: 640px) {
+          .drop-receive-card {
+            flex-direction: column;
+            align-items: stretch;
+          }
+        }
+        .drop-receive-qr-col {
+          flex-shrink: 0;
+          display: flex;
+          justify-content: center;
+        }
+        .drop-qr-box {
+          background: #ffffff;
+          padding: 10px;
+          border-radius: 12px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
         }
         .drop-qr-img {
-          width: 170px;
-          height: 170px;
-          border-radius: 8px;
-          background: #ffffff;
-          padding: 6px;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+          width: 152px;
+          height: 152px;
+          display: block;
         }
-        .drop-qr-sub {
-          font-size: 11px;
-          color: #64748b;
-          text-align: center;
-        }
-        .drop-pin-box {
-          flex: 1;
+        .drop-loading-box,
+        .drop-error-box {
+          width: 172px;
+          min-height: 152px;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 12px;
+          justify-content: center;
+          text-align: center;
+          gap: 8px;
+          font-size: 12.5px;
+          opacity: 0.8;
+          padding: 12px;
+          border-radius: 10px;
+          border: 1px dashed var(--border-strong, rgba(128, 128, 128, 0.3));
         }
-        .drop-pin-label {
-          font-size: 11px;
+        .drop-spinner {
+          width: 24px;
+          height: 24px;
+          border: 2.5px solid var(--border, rgba(128, 128, 128, 0.3));
+          border-top-color: var(--accent, #0f7fff);
+          border-radius: 50%;
+          animation: dropSpin 0.8s linear infinite;
+        }
+        @keyframes dropSpin {
+          to { transform: rotate(360deg); }
+        }
+        .drop-receive-info-col {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .drop-status-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 13px;
+          font-weight: 600;
+          color: #10b981;
+        }
+        .drop-online-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #10b981;
+          flex-shrink: 0;
+        }
+        .drop-pin-display {
+          display: flex;
+          align-items: baseline;
+          gap: 8px;
+        }
+        .drop-pin-caption {
+          font-size: 12.5px;
+          opacity: 0.7;
+        }
+        .drop-pin-code {
+          font-size: 20px;
           font-weight: 700;
-          letter-spacing: 0.5px;
-          color: #64748b;
+          letter-spacing: 0.16em;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+        .drop-receive-hint {
+          margin: 0;
+          font-size: 12.5px;
+          line-height: 1.5;
+          opacity: 0.75;
         }
         .drop-refresh-btn {
-          padding: 8px 16px;
-          border: 1px solid #cbd5e1;
-          background: #ffffff;
-          border-radius: 6px;
-          font-size: 12px;
-          color: #475569;
+          align-self: flex-start;
+          padding: 8px 14px;
+          border-radius: 8px;
+          border: 1px solid var(--border-strong, rgba(128, 128, 128, 0.3));
+          background: var(--surface, transparent);
+          color: inherit;
+          font-size: 13px;
+          font-weight: 500;
           cursor: pointer;
+          white-space: nowrap;
         }
-        .drop-refresh-btn:hover {
-          background: #f1f5f9;
+        .drop-refresh-btn:hover:not(:disabled) {
+          border-color: var(--accent, #0f7fff);
         }
         .drop-tips-box {
           display: flex;
           flex-direction: column;
           gap: 10px;
-          padding: 14px;
-          background: rgba(37, 99, 235, 0.05);
+          padding: 14px 16px;
           border-radius: 10px;
-          border: 1px solid rgba(37, 99, 235, 0.15);
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
+          border: 1px solid var(--border, rgba(128, 128, 128, 0.16));
         }
         .drop-tip-item {
           display: flex;
           align-items: center;
           gap: 10px;
           font-size: 13px;
-          color: #334155;
         }
         .tip-badge {
           width: 20px;
           height: 20px;
           border-radius: 50%;
-          background: #2563eb;
+          background: var(--accent, #0f7fff);
           color: #ffffff;
           font-size: 11px;
           font-weight: 700;
-          display: flex;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
         }
-        .drop-file-dropzone {
-          border: 2px dashed #cbd5e1;
-          border-radius: 12px;
-          padding: 24px 20px;
+        .drop-download-card {
+          padding: 20px;
           display: flex;
           flex-direction: column;
+          gap: 16px;
+        }
+        .drop-download-header {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .drop-download-badge {
+          align-self: flex-start;
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: var(--accent-soft, rgba(15, 127, 255, 0.14));
+          color: var(--accent, #3f99ff);
+        }
+        .drop-download-header h3 {
+          margin: 0;
+          font-size: 15.5px;
+          font-weight: 600;
+        }
+        .drop-download-header p {
+          margin: 0;
+          font-size: 12.5px;
+          line-height: 1.5;
+          opacity: 0.72;
+        }
+        .drop-download-qr-wrap {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 10px;
+          padding: 14px;
+          border-radius: 12px;
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
+        }
+        .drop-download-qr {
+          width: 144px;
+          height: 144px;
+          display: block;
+        }
+        .drop-download-qr-caption {
+          font-size: 12px;
+          opacity: 0.7;
+          text-align: center;
+        }
+        .drop-download-actions {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .drop-store-btn {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 14px;
+          border-radius: 9px;
+          border: 1px solid var(--border-strong, rgba(128, 128, 128, 0.28));
+          background: var(--surface-subtle, rgba(128, 128, 128, 0.06));
+          color: inherit;
+          font-size: 13px;
+          font-weight: 500;
+          cursor: pointer;
+          transition: border-color 0.15s, background 0.15s;
+        }
+        .drop-store-btn:hover {
+          border-color: var(--accent, #0f7fff);
+          background: var(--accent-soft, rgba(15, 127, 255, 0.1));
+        }
+        .drop-store-arrow {
+          opacity: 0.65;
+        }
+        .drop-download-link-row {
+          display: flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
-          cursor: pointer;
-          background: var(--home-surface, #f8fafc);
-          transition: all 0.15s ease;
-        }
-        .drop-file-dropzone:hover {
-          border-color: #2563eb;
-          background: rgba(37, 99, 235, 0.03);
-        }
-        .drop-file-dropzone.has-file {
-          border-color: #10b981;
-          background: rgba(16, 185, 129, 0.05);
-        }
-        .drop-dropzone-icon {
-          font-size: 32px;
-        }
-        .drop-file-info {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-        }
-        .drop-file-name {
-          font-size: 14px;
-          font-weight: 700;
-          color: #0f172a;
-        }
-        .drop-file-size {
-          font-size: 11px;
-          color: #64748b;
-        }
-        .drop-file-placeholder {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-          font-size: 13px;
-          font-weight: 600;
-          color: #334155;
-        }
-        .drop-file-types {
-          font-size: 11px;
-          color: #94a3b8;
-          font-weight: normal;
-        }
-        .drop-input-label {
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.5px;
-          color: #475569;
-        }
-        .drop-pin-input-row {
-          display: flex;
-          gap: 12px;
-        }
-        .drop-pin-input {
-          flex: 1;
-          padding: 10px 14px;
-          font-size: 16px;
-          font-weight: 700;
-          letter-spacing: 3px;
-          border: 1px solid #cbd5e1;
-          border-radius: 8px;
-          outline: none;
-          color: #0f172a;
-        }
-        .drop-send-submit-btn {
-          padding: 14px 20px;
-          background: #2563eb;
-          color: #ffffff;
-          border: none;
-          border-radius: 10px;
-          font-size: 14.5px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: background 0.15s ease;
-        }
-        .drop-send-submit-btn:hover:not(:disabled) {
-          background: #1d4ed8;
-        }
-        .drop-send-submit-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-        .drop-progress-container {
-          height: 6px;
-          background: #e2e8f0;
-          border-radius: 3px;
-          overflow: hidden;
-        }
-        .drop-progress-bar {
-          height: 100%;
-          background: #2563eb;
-          transition: width 0.2s ease;
-        }
-        .drop-alert-success {
-          padding: 12px;
-          background: #dcfce7;
-          border: 1px solid #86efac;
-          color: #166534;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-        }
-        .drop-alert-error {
-          padding: 12px;
-          background: #fee2e2;
-          border: 1px solid #fca5a5;
-          color: #991b1b;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-        }
-        @keyframes dropFadeIn {
-          from { opacity: 0; transform: scale(0.98); }
-          to { opacity: 1; transform: scale(1); }
+          gap: 6px;
+          font-size: 12px;
+          opacity: 0.75;
         }
       `}</style>
-    </div>
+    </>
   )
 }

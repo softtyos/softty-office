@@ -1139,7 +1139,7 @@ function IconCollapse(): ReactElement {
   )
 }
 
-/** Softty AI brand mark (rounded-square S + AI star badge), inline so it renders
+/** AI brand mark (rounded-square S + AI star badge), inline so it renders
  * crisply at device resolution instead of going through <img> rasterization */
 export function SofttyMark({ size = 18 }: { size?: number }): React.JSX.Element {
   return (

@@ -17,8 +17,8 @@ export const hi = {
   aiQcPageSkipped: 'पेज {n}: स्वचालित लेआउट जाँच छोड़ दी गई',
   aiQcStopped: 'लेआउट जाँच रोक दी गई',
   aiQcCapped: 'शेष {count} पेज नहीं जाँचे गए (प्रति रन सीमा)',
-  aiGskLoginBtn: 'Softty AI में साइन इन करें',
-  aiPanelTitle: 'Softty AI',
+  aiGskLoginBtn: 'AI में साइन इन करें',
+  aiPanelTitle: 'AI',
   aiOpenAssistant: 'AI सहायक खोलें',
   aiFactCheckBtn: 'AI तथ्य जाँच',
   aiFactCheckPrompt:
@@ -116,7 +116,7 @@ export const hi = {
   aiErrNetwork:
     'नेटवर्क समस्या: AI सेवा से कनेक्ट नहीं हो सका। कनेक्शन जांचें और फिर से प्रयास करें',
   aiCreditsExhausted:
-    'आपके Softty AI क्रेडिट समाप्त हो गए हैं। office.softty.net पर रिचार्ज करें और फिर से प्रयास करें',
+    'आपके AI क्रेडिट समाप्त हो गए हैं। office.softty.net पर रिचार्ज करें और फिर से प्रयास करें',
   aiErrRequestFailed: 'अनुरोध भेजने में विफल: {msg}',
   aiErrGenerateFailed: 'जनरेशन विफल',
   aiErrRegenFailed: 'स्लाइड फिर से बनाने में विफल',

@@ -9,15 +9,19 @@ import {
   TextInput,
   Alert,
   Image,
+  Platform,
+  ActivityIndicator,
   useWindowDimensions,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import { WebView } from 'react-native-webview'
 import * as Sharing from 'expo-sharing'
 import * as Print from 'expo-print'
 import { Paths, File } from 'expo-file-system'
 import { useApp } from '../context/AppContext'
 import { OfficeDocument } from '../types'
+import { renderDocxToHtml, renderXlsxToHtml, renderPptxToHtml } from '../utils/officeParser'
 
 interface DocumentViewerModalProps {
   document: OfficeDocument | null
@@ -45,6 +49,86 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
   const [isSigned, setIsSigned] = useState(document?.pdfData?.signed || false)
   const [sendingDrop, setSendingDrop] = useState(false)
   const [presentationMode, setPresentationMode] = useState(false)
+  const [pdfBase64, setPdfBase64] = useState<string | null>(null)
+  const [pdfLoading, setPdfLoading] = useState(false)
+  const [officeHtml, setOfficeHtml] = useState<string | null>(null)
+  const [officeLoading, setOfficeLoading] = useState(false)
+
+  const isRealDiskFile = Boolean(
+    document?.uri &&
+      !document.uri.startsWith('file:///sample/') &&
+      !document.uri.startsWith('file:///documents/'),
+  )
+
+  const isRealPdfFile = Boolean(
+    document?.type === 'pdf' &&
+      isRealDiskFile &&
+      !(document.pdfData?.pageImages && document.pdfData.pageImages.length > 0),
+  )
+
+  const isRealOfficeBinary = Boolean(
+    isRealDiskFile &&
+      (document?.type === 'docs' || document?.type === 'sheets' || document?.type === 'slides'),
+  )
+
+  // Load real DOCX/XLSX/PPTX binary on Android via offline JSZip OOXML parser
+  React.useEffect(() => {
+    let cancelled = false
+    setOfficeHtml(null)
+    if (!isRealOfficeBinary || !document?.uri || Platform.OS !== 'android') {
+      setOfficeLoading(false)
+      return
+    }
+    setOfficeLoading(true)
+    ;(async () => {
+      try {
+        const f = new File(document.uri)
+        if (f.exists) {
+          const b64 = await f.base64()
+          const isDark = theme.bg !== '#ffffff' && theme.bg !== '#f8fafc'
+          let html: string
+          if (document.type === 'docs') html = await renderDocxToHtml(b64, document.name, isDark)
+          else if (document.type === 'sheets') html = await renderXlsxToHtml(b64, document.name, isDark)
+          else html = await renderPptxToHtml(b64, document.name, isDark)
+          if (!cancelled) setOfficeHtml(html)
+        }
+      } catch {
+        // Fallback to system viewer button if corrupted or legacy binary (.doc/.xls/.ppt)
+      } finally {
+        if (!cancelled) setOfficeLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [document?.uri, document?.type, document?.name, isRealOfficeBinary, theme.bg])
+
+  // Load real PDF binary as base64 on Android for embedded PDF.js rendering
+  React.useEffect(() => {
+    let cancelled = false
+    setPdfBase64(null)
+    if (!isRealPdfFile || !document?.uri || Platform.OS !== 'android') {
+      setPdfLoading(false)
+      return
+    }
+    setPdfLoading(true)
+    ;(async () => {
+      try {
+        const f = new File(document.uri)
+        if (f.exists) {
+          const b64 = await f.base64()
+          if (!cancelled) setPdfBase64(b64)
+        }
+      } catch {
+        // Fallback to system viewer button if unreadable
+      } finally {
+        if (!cancelled) setPdfLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [document?.uri, isRealPdfFile])
 
   // Ensure editedText syncs when document changes
   React.useEffect(() => {
@@ -303,8 +387,58 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
           </View>
         </View>
 
+        {/* Real Office Binary Viewer (DOCX / XLSX / PPTX on disk) */}
+        {isRealOfficeBinary && (
+          <View style={styles.body}>
+            {Platform.OS === 'ios' ? (
+              <WebView
+                source={{ uri: document.uri }}
+                originWhitelist={['*']}
+                allowFileAccess
+                allowingReadAccessToURL={document.uri.substring(0, document.uri.lastIndexOf('/'))}
+                style={{ flex: 1, backgroundColor: theme.bg }}
+                startInLoadingState
+                renderLoading={() => (
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
+                    <ActivityIndicator size="large" color={theme.primary} />
+                  </View>
+                )}
+              />
+            ) : officeLoading ? (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={{ color: theme.textSecondary, marginTop: 12 }}>Đang đọc nội dung tệp...</Text>
+              </View>
+            ) : officeHtml ? (
+              <WebView
+                originWhitelist={['*']}
+                javaScriptEnabled
+                style={{ flex: 1, backgroundColor: theme.bg }}
+                source={{ html: officeHtml }}
+              />
+            ) : (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 }}>
+                <Ionicons name="document-outline" size={48} color={theme.textMuted} />
+                <Text style={{ color: theme.textPrimary, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>
+                  {document.name}
+                </Text>
+                <Text style={{ color: theme.textSecondary, fontSize: 13, textAlign: 'center' }}>
+                  Định dạng cũ hoặc có mật khẩu — mở bằng ứng dụng hệ thống để xem đầy đủ.
+                </Text>
+                <TouchableOpacity
+                  onPress={handlePrintOrNativePreview}
+                  style={[styles.pdfSecondaryActionBtn, { borderColor: theme.primary, backgroundColor: theme.primary, paddingHorizontal: 20 }]}
+                >
+                  <Ionicons name="open-outline" size={16} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={[styles.pdfSecondaryActionText, { color: '#fff' }]}>{t.viewer.printOrPdfPreview}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+
         {/* View Mode Toolbar (for Docs / Markdown) */}
-        {(document.type === 'docs' || document.type === 'markdown' || document.type === 'html') && (
+        {!isRealOfficeBinary && (document.type === 'docs' || document.type === 'markdown' || document.type === 'html') && (
           <View style={[styles.secondaryBar, { backgroundColor: theme.bgElevated, borderBottomColor: theme.border }]}>
             <View style={styles.segmentedControl}>
               <TouchableOpacity
@@ -372,7 +506,7 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
         {/* ================= DOCUMENT BODY VIEWERS ================= */}
 
         {/* 1. DOCS & MARKDOWN VIEWER */}
-        {(document.type === 'docs' || document.type === 'markdown' || document.type === 'html') && (
+        {!isRealOfficeBinary && (document.type === 'docs' || document.type === 'markdown' || document.type === 'html') && (
           <View style={styles.body}>
             {editorMode === 'view' ? (
               <ScrollView style={styles.readerScroll} contentContainerStyle={styles.readerContent}>
@@ -415,7 +549,7 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
         )}
 
         {/* 2. SHEETS VIEWER */}
-        {document.type === 'sheets' && (
+        {!isRealOfficeBinary && document.type === 'sheets' && (
           <View style={styles.body}>
             {/* Sheet Tabs */}
             {document.sheetData && (
@@ -550,7 +684,7 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
         )}
 
         {/* 3. SLIDES VIEWER */}
-        {document.type === 'slides' && (
+        {!isRealOfficeBinary && document.type === 'slides' && (
           <View style={styles.body}>
             {document.slideData && (
               <View style={styles.slidesContainer}>
@@ -645,7 +779,149 @@ export function DocumentViewerModal({ document, visible, onClose }: DocumentView
         )}
 
         {/* 4. PDF VIEWER */}
-        {document.type === 'pdf' && (
+        {document.type === 'pdf' && isRealPdfFile && (
+          <View style={styles.body}>
+            {Platform.OS === 'ios' ? (
+              <WebView
+                source={{ uri: document.uri }}
+                originWhitelist={['*']}
+                allowFileAccess
+                allowingReadAccessToURL={document.uri.substring(0, document.uri.lastIndexOf('/'))}
+                style={{ flex: 1, backgroundColor: theme.bg }}
+                startInLoadingState
+                renderLoading={() => (
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
+                    <ActivityIndicator size="large" color={theme.primary} />
+                  </View>
+                )}
+              />
+            ) : pdfLoading ? (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={{ color: theme.textSecondary, marginTop: 12 }}>Đang tải nội dung PDF...</Text>
+              </View>
+            ) : pdfBase64 ? (
+              <WebView
+                originWhitelist={['*']}
+                javaScriptEnabled
+                domStorageEnabled
+                style={{ flex: 1, backgroundColor: theme.bg }}
+                source={{
+                  html: `<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=4.0, user-scalable=yes" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; color: #e5e7eb; font-family: -apple-system, sans-serif; padding: 14px 10px 76px; }
+  #status { text-align: center; padding: 32px 12px; font-size: 14px; color: #94a3b8; }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  canvas { display: block; width: 100%; max-width: 100%; height: auto; background: #fff; border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,0.45); transition: width 0.15s ease; }
+  #toolbar {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    font-size: 13px;
+    color: #f8fafc;
+    z-index: 99;
+  }
+  .tb-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tb-sep { width: 1px; height: 16px; background: rgba(148,163,184,0.3); }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <div id="status">Đang hiển thị tài liệu PDF...</div>
+  <div id="pages"></div>
+  <div id="toolbar">
+    <span id="pageInfo">1 / 1</span>
+    <span class="tb-sep"></span>
+    <button class="tb-btn" onclick="setZoom(-25)">−</button>
+    <span id="zoomVal">100%</span>
+    <button class="tb-btn" onclick="setZoom(25)">+</button>
+  </div>
+  <script>
+    let zoomPct = 100;
+    function setZoom(delta) {
+      zoomPct = Math.max(75, Math.min(250, zoomPct + delta));
+      document.getElementById('zoomVal').textContent = zoomPct + '%';
+      document.querySelectorAll('#pages canvas').forEach(c => {
+        c.style.width = zoomPct + '%';
+        c.style.maxWidth = 'none';
+      });
+    }
+    (async function() {
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const raw = atob(${JSON.stringify(pdfBase64)});
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        document.getElementById('status').style.display = 'none';
+        document.getElementById('pageInfo').textContent = pdf.numPages + ' trang';
+        document.getElementById('toolbar').style.display = 'flex';
+        const container = document.getElementById('pages');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const vp = page.getViewport({ scale: 1.5 * dpr });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width;
+          canvas.height = vp.height;
+          container.appendChild(canvas);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        }
+      } catch (e) {
+        document.getElementById('status').textContent = 'Không thể hiển thị trực tiếp PDF này. Vui lòng dùng nút In hoặc Mở bằng app ngoài ở góc trên.';
+      }
+    })();
+  </script>
+</body>
+</html>`,
+                }}
+              />
+            ) : (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 }}>
+                <Ionicons name="document-text-outline" size={48} color={theme.textMuted} />
+                <Text style={{ color: theme.textPrimary, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>
+                  {document.name}
+                </Text>
+                <TouchableOpacity
+                  onPress={handlePrintOrNativePreview}
+                  style={[styles.pdfSecondaryActionBtn, { borderColor: theme.primary, backgroundColor: theme.primary, paddingHorizontal: 20 }]}
+                >
+                  <Ionicons name="open-outline" size={16} color="#fff" style={{ marginRight: 8 }} />
+                  <Text style={[styles.pdfSecondaryActionText, { color: '#fff' }]}>{t.viewer.printOrPdfPreview}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+
+        {document.type === 'pdf' && !isRealPdfFile && (
           <View style={styles.body}>
             {/* PDF Page Navigation Ribbon */}
             <View style={[styles.pdfPageNavRow, { backgroundColor: theme.bgElevated, borderBottomColor: theme.border }]}>

@@ -4,7 +4,7 @@ export const en = {
   aiComposerPlaceholderBuild: 'Describe the table, data, or chart to create…',
   aiEmptyBuildTitle: 'Let AI build this workbook for you',
   aiEmptyBuildBody: 'Describe the table, data, or chart you need — AI creates it in place.',
-  aiGskLoginBtn: 'Sign in to Genspark',
+  aiGskLoginBtn: 'Sign in to AI',
   aiUndelivered: 'Not sent',
   aiRetry: 'Retry',
   aiOpenAssistant: 'Open AI assistant',
@@ -68,7 +68,7 @@ export const en = {
   aiNetworkError:
     'Network problem: could not reach the AI service. Check your connection and try again',
   aiCreditsExhausted:
-    'Your Genspark credits have run out. Visit genspark.ai/pricing to top up, then try again',
+    'Your AI credits have run out. Visit softty.net/pricing to top up, then try again',
   aiToolWorkbookContext: 'Read workbook info',
   aiToolReadRange: 'Read range',
   aiToolReadRangeOf: 'Read range {range}',

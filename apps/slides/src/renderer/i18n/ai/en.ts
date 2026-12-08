@@ -17,8 +17,8 @@ export const en = {
   aiQcPageSkipped: 'Page {n}: automatic layout check skipped',
   aiQcStopped: 'Layout check stopped',
   aiQcCapped: '{count} more page(s) not checked (per-run cap)',
-  aiGskLoginBtn: 'Sign in to Softty AI',
-  aiPanelTitle: 'Softty AI',
+  aiGskLoginBtn: 'Sign in to AI',
+  aiPanelTitle: 'AI',
   aiOpenAssistant: 'Open AI assistant',
   aiFactCheckBtn: 'AI Fact Check',
   aiFactCheckPrompt:
@@ -116,7 +116,7 @@ export const en = {
   aiErrNetwork:
     'Network problem: could not reach the AI service. Check your connection and try again',
   aiCreditsExhausted:
-    'Your Softty AI credits have run out. Visit office.softty.net to top up, then try again',
+    'Your AI credits have run out. Visit office.softty.net to top up, then try again',
   aiErrRequestFailed: 'Failed to send request: {msg}',
   aiErrGenerateFailed: 'Generation failed',
   aiErrRegenFailed: 'Slide redo failed',

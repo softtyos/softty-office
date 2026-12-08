@@ -1861,7 +1861,7 @@ function IconClock(): ReactElement {
   )
 }
 
-/** Softty AI brand mark, inline for crisp device-resolution rendering */
+/** AI brand mark, inline for crisp device-resolution rendering */
 export function SofttyMark({ size = 18 }: { size?: number }): React.JSX.Element {
   return (
     <svg

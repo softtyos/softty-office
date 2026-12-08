@@ -144,6 +144,19 @@ try {
   execSync(`rm -rf "${tempArchiveDir}" "${tempExportDir}" ~/Library/Developer/Xcode/DerivedData/SofttyOffice-*`);
 } catch {}
 
+// Always sync CocoaPods before archiving so newly added native modules (e.g. react-native-webview) are linked
+console.log('  ⚙️ Đang đồng bộ CocoaPods (pod install)...');
+const podInstall = spawnSync('pod', ['install'], {
+  cwd: iosDir,
+  stdio: 'inherit',
+  env: process.env,
+});
+
+if (podInstall.status !== 0) {
+  console.error('❌ CocoaPods pod install thất bại!');
+  process.exit(podInstall.status || 1);
+}
+
 console.log('  ⚙️ Đang Archive với xcodebuild...');
 const archiveArgs = [
   '-workspace', 'SofttyOffice.xcworkspace',

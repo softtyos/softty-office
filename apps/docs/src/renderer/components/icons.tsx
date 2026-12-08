@@ -1911,7 +1911,7 @@ export function IconClose(props: IconProps) {
   )
 }
 
-/** Softty AI brand mark (rounded-square S + AI star badge), inline so it renders
+/** AI brand mark (rounded-square S + AI star badge), inline so it renders
  * crisply at device resolution instead of going through <img> rasterization */
 export function SofttyMark({ size = 30 }: { size?: number }) {
   return (

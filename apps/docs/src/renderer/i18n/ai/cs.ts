@@ -8,8 +8,8 @@ export const cs = {
   aiStarterPolishAll: 'Vylepšit celý dokument pro profesionálnější tón',
   aiStarterContinue: 'Pokračovat v psaní tam, kde dokument končí',
   aiStarterFillTemplate: 'Najít a vyplnit zástupné texty v tomto dokumentu',
-  aiGskLoginBtn: 'Přihlásit se ke Softty AI',
-  aiPanelTitle: 'Softty AI',
+  aiGskLoginBtn: 'Přihlásit se ke AI',
+  aiPanelTitle: 'AI',
   aiOpenAssistant: 'Otevřít asistenta AI',
   aiSummarizeBtn: 'Shrnutí AI',
   aiSummarizePrompt: 'Shrňte hlavní obsah a klíčové body tohoto dokumentu',
@@ -123,7 +123,7 @@ export const cs = {
   aiNetworkError:
     'Problém se sítí: nepodařilo se připojit ke službě AI. Zkontrolujte připojení a zkuste to znovu',
   aiCreditsExhausted:
-    'Vaše kredity Softty AI byly vyčerpány. Navštivte office.softty.net pro dobití a zkuste to znovu',
+    'Vaše kredity AI byly vyčerpány. Navštivte office.softty.net pro dobití a zkuste to znovu',
   aiSumReadAttachment: 'Přečtena příloha',
   aiSumImageAttachment: 'Obrázková příloha {name}',
   aiSumRead: 'Přečteno {name}',

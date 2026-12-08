@@ -177,6 +177,7 @@ jobs:
 
       - name: Determine Release Tag
         id: release_meta
+        shell: bash
         run: |
           if [ -n "${{ github.event.inputs.release_tag }}" ]; then
             TAG="${{ github.event.inputs.release_tag }}"
@@ -201,7 +202,7 @@ jobs:
             apps/shell/release/*.exe
             apps/shell/release/*.AppImage
             apps/shell/release/*.deb
-            apps/shell/release/*.yml
+            apps/shell/release/latest*.yml
           overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

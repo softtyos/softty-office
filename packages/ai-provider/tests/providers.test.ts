@@ -503,11 +503,17 @@ describe('activeProvider', () => {
 })
 
 describe('gskToolsEnabled', () => {
-  it('defaults on, survives resolveAiSettings, and only an explicit false turns it off', () => {
-    expect(cloudToolsEnabled(defaultAiSettings())).toBe(true)
-    // pre-toggle settings file (field absent) stays on
+  it('defaults off for BYOK, survives resolveAiSettings, and respects explicit true/false', () => {
+    expect(cloudToolsEnabled(defaultAiSettings())).toBe(false)
+    // pre-toggle settings file (field absent) inherits default (false)
     const legacy = resolveAiSettings({ providers: {} as never }, defaultAiSettings())
-    expect(cloudToolsEnabled(legacy)).toBe(true)
+    expect(cloudToolsEnabled(legacy)).toBe(false)
+    const on = resolveAiSettings(
+      { providers: {} as never, gskToolsEnabled: true },
+      defaultAiSettings(),
+    )
+    expect(on.gskToolsEnabled).toBe(true)
+    expect(cloudToolsEnabled(on)).toBe(true)
     const off = resolveAiSettings(
       { providers: {} as never, gskToolsEnabled: false },
       defaultAiSettings(),

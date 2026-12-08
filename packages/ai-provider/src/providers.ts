@@ -579,7 +579,7 @@ export function defaultAiSettings(
   return {
     provider: 'custom',
     providers,
-    gskToolsEnabled: true,
+    gskToolsEnabled: false,
     media: defaultAiMediaSettings(),
     search: defaultAiSearchSettings(),
   }

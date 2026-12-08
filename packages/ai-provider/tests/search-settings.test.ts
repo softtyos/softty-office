@@ -8,9 +8,9 @@ import {
 } from '../src/search-settings'
 
 describe('search settings', () => {
-  it('defaults to genspark with empty keys and rides along in defaultAiSettings', () => {
+  it('defaults to serper (BYOK) with empty keys and rides along in defaultAiSettings', () => {
     expect(defaultAiSearchSettings()).toEqual({
-      provider: 'genspark',
+      provider: 'serper',
       providers: {
         serper: { apiKey: '' },
         serply: { apiKey: '' },
@@ -22,7 +22,7 @@ describe('search settings', () => {
         keenable: { apiKey: '' },
       },
     })
-    expect(defaultAiSettings().search?.provider).toBe('genspark')
+    expect(defaultAiSettings().search?.provider).toBe('serper')
     const resolved = resolveAiSettings(
       { provider: 'genspark', providers: {} as never },
       defaultAiSettings(),
@@ -252,8 +252,8 @@ describe('Keenable search settings', () => {
     expect(activeSearchProvider({ search: settings })).toBe('keenable')
   })
 
-  it('leaves the default provider on Genspark', () => {
-    expect(defaultAiSearchSettings().provider).toBe('genspark')
+  it('defaults to serper (BYOK) and falls back to genspark when key is empty', () => {
+    expect(defaultAiSearchSettings().provider).toBe('serper')
     expect(activeSearchProvider({ search: defaultAiSearchSettings() })).toBe('genspark')
   })
 })

@@ -2040,6 +2040,7 @@ export function Home() {
     setSelectedFolder(null)
     setCloudMode(false)
     setAskMode(false)
+    setSofttyDropOpen(false)
     setSelected(new Set())
     setRowMenu(null)
     setGroupFilter(null)
@@ -2061,6 +2062,7 @@ export function Home() {
     setSelectedFolder(dir)
     setCloudMode(false)
     setAskMode(false)
+    setSofttyDropOpen(false)
     setSelected(new Set())
     setRowMenu(null)
     setFolderMenu(null)
@@ -3518,7 +3520,7 @@ export function Home() {
       return parent?.folders.some((f) => f.path === p) ?? false
     })
 
-  const activeNav = !selectedFolder && !cloudMode ? (askMode ? 'ask' : view) : null
+  const activeNav = !selectedFolder && !cloudMode && !softtyDropOpen ? (askMode ? 'ask' : view) : null
 
   const onSidebarResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     const startX = e.clientX
@@ -3601,6 +3603,7 @@ export function Home() {
               setAskMode(true)
               setSelectedFolder(null)
               setCloudMode(false)
+              setSofttyDropOpen(false)
               setSelected(new Set())
               setRowMenu(null)
             }}
@@ -3622,8 +3625,15 @@ export function Home() {
             <span className="nav-label">{t('navAsk')}</span>
           </button>
           <button
-            className={`nav-item${softtyDropOpen ? ' active' : ''}`}
-            onClick={() => setSofttyDropOpen(true)}
+            className={`nav-item${softtyDropOpen && !selectedFolder ? ' active' : ''}`}
+            onClick={() => {
+              setSofttyDropOpen(true)
+              setCloudMode(false)
+              setAskMode(false)
+              setSelectedFolder(null)
+              setSelected(new Set())
+              setRowMenu(null)
+            }}
             title="Softty Drop 2.0: Chuyển tệp đa chiều"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3635,44 +3645,6 @@ export function Home() {
             </svg>
             <span className="nav-label">Softty Drop</span>
           </button>
-          {loggedIn && (
-            <button
-              className={`nav-item${cloudMode && !selectedFolder ? ' active' : ''}`}
-              onClick={() => {
-                setCloudMode(true)
-                setAskMode(false)
-                setSelectedFolder(null)
-                setSelected(new Set())
-                setRowMenu(null)
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M8 1.8l1.55 4.65L14.2 8l-4.65 1.55L8 14.2 6.45 9.55 1.8 8l4.65-1.55z"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="nav-label">{t('navCloud')}</span>
-              <svg
-                className="nav-external"
-                width="13"
-                height="13"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M6.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 13.5h7A1.5 1.5 0 0 0 12.5 12V9.5M9.5 2.5h4v4M13 3l-5.5 5.5"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          )}
         </nav>
         <div className="sidebar-divider" />
         {renderFolderPanel()}
@@ -3691,6 +3663,8 @@ export function Home() {
           onGoToRecents={() => changeView('recent')}
           onOpenModelSettings={() => setSettingsRequest({ section: 'aiModel' })}
         />
+      ) : softtyDropOpen ? (
+        <SofttyDropModal isOpen={true} onClose={() => setSofttyDropOpen(false)} inline />
       ) : cloudMode ? (
         <CloudProjectsView />
       ) : (
@@ -3831,7 +3805,6 @@ export function Home() {
       )}
 
       <DropToOpenOverlay />
-      <SofttyDropModal isOpen={softtyDropOpen} onClose={() => setSofttyDropOpen(false)} />
     </div>
   )
 }

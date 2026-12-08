@@ -17,8 +17,8 @@ export const tr = {
   aiQcPageSkipped: 'Sayfa {n}: otomatik düzen denetimi atlandı',
   aiQcStopped: 'Düzen denetimi durduruldu',
   aiQcCapped: '{count} sayfa daha denetlenmedi (çalıştırma başına sınır)',
-  aiGskLoginBtn: 'Softty AI’a giriş yap',
-  aiPanelTitle: 'Softty AI',
+  aiGskLoginBtn: 'AI’a giriş yap',
+  aiPanelTitle: 'AI',
   aiOpenAssistant: 'AI asistanı aç',
   aiFactCheckBtn: 'AI Doğruluk Denetimi',
   aiFactCheckPrompt:
@@ -115,7 +115,7 @@ export const tr = {
   aiErrOverloaded: 'AI hizmeti şu anda yoğun — lütfen birazdan yeniden deneyin',
   aiErrNetwork: 'Ağ sorunu: AI hizmetine ulaşılamadı. Bağlantınızı denetleyip yeniden deneyin',
   aiCreditsExhausted:
-    'Softty AI krediniz tükendi. Yüklemek için office.softty.net adresini ziyaret edin, sonra yeniden deneyin',
+    'AI krediniz tükendi. Yüklemek için office.softty.net adresini ziyaret edin, sonra yeniden deneyin',
   aiErrRequestFailed: 'İstek gönderilemedi: {msg}',
   aiErrGenerateFailed: 'Oluşturma başarısız',
   aiErrRegenFailed: 'Slayt yeniden oluşturulamadı',
