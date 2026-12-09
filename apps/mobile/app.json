@@ -3,7 +3,7 @@
     "name": "Softty Office",
     "slug": "softty-office",
     "scheme": "softty-office",
-    "version": "1.0.26",
+    "version": "1.0.27",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "platforms": [
@@ -87,11 +87,11 @@
           }
         ]
       },
-      "buildNumber": "26"
+      "buildNumber": "27"
     },
     "android": {
       "package": "net.softty.office.mobile",
-      "versionCode": 26,
+      "versionCode": 27,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
